@@ -1468,6 +1468,17 @@ paths:
                     description: 'Returns server status JSON: armed state, device count, active device count, number of devices recording, remote access status, unique server ID, machine name, version and server timestamp. v8.2.1.0+ also alertsUnread (unread alerts, as the web UI badges them) and lastAlertId (id of the newest alert; a higher value means a new alert) - both -1 until the server has loaded them; devicesInError (devices switched on but failing to connect) and updateVersion (the newer Agent version available, or empty when up to date).'
             tags: 
             - Commands
+    /command/getCapabilities:
+        get:
+            summary: What this server supports - its version, features, limits and the commands an integration may call
+            operationId: /command/getCapabilities
+            produces:
+                - application/json
+            responses:
+                "200":
+                    description: 'Returns {"version","platform","unique","name","serverTimeMs","timeZoneOffsetMinutes","features":{...},"mcp":{"enabled","path"},"api":[{"cmd","tier","args","desc"}],"limits":{"filesWindowMax","maxAlerts","snapshotMaxSide","recordingFramesMax"},"comms":{...}}. features holds a true flag for each newer feature, so a client can check before using it. api lists the commands open to integrations with the access each needs (read, control or configure); call them on /q/ (for example /q/getalerts), and where args is shown as body:{...} POST that as a JSON body. A server from before this command existed answers "Command not found".'
+            tags:
+            - Commands
     /command/getSystemStats:
         get:
             summary: Return the system usage stats
@@ -2408,15 +2419,15 @@ paths:
                     description: Updates the camera's stream URLs. The camera restarts if a URL changed.
             tags:
             - Commands
-    /command/start-rtmp:
+    /q/start-rtmp:
         get:
             summary: Start RTMP streaming a device
-            operationId: /command/start-rtmp
+            operationId: /q/start-rtmp
             parameters:
-            - description: Identifier of the RTMP server (shown in the RTMP servers list in server settings)
+            - description: Identifier of the RTMP server (from getStreamingStatus). Omit to use the first RTMP server.
               in: query
               name: ident
-              required: true
+              required: false
               type: string
             - description: Object ID
               in: query
@@ -2435,13 +2446,13 @@ paths:
                 - application/json
             responses:
                 "200":
-                    description: Starts streaming the device to the RTMP server
-            tags: 
+                    description: Starts streaming the device to the RTMP server. Call it on /q/, not /command/ (the /command/ version is rtmpStart).
+            tags:
             - Commands
-    /command/start-rtmp-view:
+    /q/start-rtmp-view:
         get:
             summary: Start RTMP streaming a configured view
-            operationId: /command/start-rtmp-view
+            operationId: /q/start-rtmp-view
             parameters:
             - description: Identifier of the RTMP server (shown in the RTMP servers list in server settings)
               in: query
@@ -2457,13 +2468,13 @@ paths:
                 - application/json
             responses:
                 "200":
-                    description: Starts streaming the view to the RTMP server
-            tags: 
+                    description: Starts streaming the view to the RTMP server. Call it on /q/, not /command/.
+            tags:
             - Commands
-    /command/stop-rtmp:
+    /q/stop-rtmp:
         get:
             summary: Stop RTMP streaming a device
-            operationId: /command/stop-rtmp
+            operationId: /q/stop-rtmp
             parameters:
             - description: Identifier of the RTMP server (shown in the RTMP servers list in server settings)
               in: query
@@ -2474,8 +2485,8 @@ paths:
                 - application/json
             responses:
                 "200":
-                    description: Stops streaming to the RTMP server
-            tags: 
+                    description: Stops streaming to the RTMP server. Call it on /q/, not /command/ (the /command/ version is rtmpStop).
+            tags:
             - Commands
     /q/tagrecording:
         get:
@@ -3297,6 +3308,23 @@ paths:
                     description: 'Returns {"taken": Unix milliseconds (0 = the camera has none), "image": "data:image/jpeg;base64,..." ("" = none)}. One still of what the camera looks at, at most 960 pixels wide. Heatmaps and paths are drawn over it in emailed reports (sent when the scene may be dark or the camera off) and on the Analytics page for a camera that is offline or a period that is over. It is taken by itself from the first frame that isn''t dark after analytics is switched on for the camera, and again from the Update button in the camera''s analytics settings. v8.1.1.0+'
             tags:
             - Analytics
+    /q/analyticscrop:
+        get:
+            summary: The snapshot kept of one object seen by analytics
+            operationId: /q/analyticscrop
+            parameters:
+                - name: id
+                  in: query
+                  description: A path's id (from analyticspaths)
+                  required: true
+                  type: string
+            produces:
+                - application/json
+            responses:
+                "200":
+                    description: 'Returns {"image"}: a data:image/jpeg;base64 URI of the object at the largest it was seen, or an empty string when there is none. Snapshots are only kept while object snapshots are switched on in the analytics settings.'
+            tags:
+            - Analytics
     /q/analyticsalerts:
         get:
             summary: Analytics' own alerts - rules over what analytics counts, and the alerts there have been
@@ -3826,6 +3854,35 @@ paths:
                 "200":
                     description: Shuts down and restarts the Agent DVR service. The API will be unavailable while it restarts.
             tags: 
+            - Commands
+    /command/rtmpStart:
+        get:
+            summary: Start RTMP streaming a camera
+            operationId: /command/rtmpStart
+            parameters:
+            - description: Identifier of the RTMP server (from getStreamingStatus). Omit to use the first RTMP server.
+              in: query
+              name: ident
+              required: false
+              type: string
+            - description: Object ID
+              in: query
+              name: oid
+              required: true
+              type: integer
+            - description: Object TypeID (cameras only)
+              enum:
+              - 2
+              in: query
+              name: ot
+              required: true
+              type: integer
+            produces:
+                - application/json
+            responses:
+                "200":
+                    description: Starts streaming the camera to the RTMP server. The camera has to be switched on. Returns an error if no RTMP server is set up in Server Settings.
+            tags:
             - Commands
     /command/rtmpStop:
         get:
@@ -4899,6 +4956,370 @@ paths:
                     description: 'Returns {"from","to","bucket","devices":[{"ot","oid","name","recordings","alert_recordings","ai_recordings","recorded_seconds","triggers":{reason:n},"labels":{label:n},"alerts","alert_reasons":{reason:n},"alert_labels":{label:n},"buckets":[{"start","recordings","alerts"}]}],"totals":{"recordings","alerts","busiest":{"start","recordings","alerts"}}}. triggers counts why recordings started (detected, manual...) and labels what was detected (person, car...), the 20 most common of each. Times in the reply are ISO 8601 in the server''s local time. The period is at most 31 days. Hours or days with nothing in them are left out; a device with no activity is listed with zero counts. Call it on /q/, not /command/. v8.0.4.0+'
             tags:
             - Query
+    /q/getalertimage:
+        get:
+            summary: The image saved with an alert
+            operationId: /q/getalertimage
+            parameters:
+            - description: The alert's id (from getalerts or alerts.json)
+              in: query
+              name: id
+              required: true
+              type: integer
+            produces:
+                - application/json
+            responses:
+                "200":
+                    description: 'Returns {"id","image"}. image is the picture as base64 text, or empty when the alert has none.'
+            tags:
+            - Alerts
+    /q/getobjectstatus:
+        get:
+            summary: The live state of one device
+            operationId: /q/getobjectstatus
+            parameters:
+            - description: Object ID
+              in: query
+              name: oid
+              required: true
+              type: integer
+            - description: Object TypeID
+              enum:
+              - 1
+              - 2
+              in: query
+              name: ot
+              required: true
+              type: integer
+            produces:
+                - application/json
+            responses:
+                "200":
+                    description: 'Returns one object with, among others: name, online (switched on), connected, connecting, error, recording, recordMode, alerted, detected, alertsActive, detectorActive, scheduleActive, sourcetype, and for cameras width, height, talk, ptzid and ptztype.'
+            tags:
+            - Query
+    /q/loadobjects:
+        get:
+            summary: The device list as the web client loads it
+            operationId: /q/loadobjects
+            produces:
+                - application/json
+            responses:
+                "200":
+                    description: Returns every device with its settings and live state. /command/getObjects returns the same list.
+            tags:
+            - Query
+    /q/gettags:
+        get:
+            summary: The tags, locations and groups in use on the server
+            operationId: /q/gettags
+            produces:
+                - application/json
+            responses:
+                "200":
+                    description: 'Returns {"recordings":[...],"photos":[...],"locations":[...],"groups":[...]}: the tags found on recordings, the tags found on photos, the location names and the group names.'
+            tags:
+            - Query
+    /q/getimage:
+        get:
+            summary: A live frame or a recording's thumbnail from a camera, as base64
+            operationId: /q/getimage
+            parameters:
+            - description: Object ID of the camera
+              in: query
+              name: oid
+              required: true
+              type: integer
+            - description: Object TypeID (cameras only)
+              enum:
+              - 2
+              in: query
+              name: ot
+              required: true
+              type: integer
+            - description: grab for a live frame (the default), filethumb for a recording's thumbnail
+              enum:
+              - grab
+              - filethumb
+              in: query
+              name: kind
+              required: false
+              type: string
+            - description: For grab. Size as WIDTHxHEIGHT, each between 10 and 3000. Default 640x480
+              in: query
+              name: size
+              required: false
+              type: string
+            - description: For filethumb. The thumbnail's file name, as used with fileThumb.jpg
+              in: query
+              name: fn
+              required: false
+              type: string
+            produces:
+                - application/json
+            responses:
+                "200":
+                    description: 'Returns {"kind","jpeg"} with the JPEG as base64 text, or {"error":"No image available"}. grab.jpg and fileThumb.jpg return the same pictures as image files.'
+            tags:
+            - Query
+    /q/recordingframes:
+        get:
+            summary: Still frames sampled across one recording, as base64
+            operationId: /q/recordingframes
+            parameters:
+            - description: Object ID of the camera
+              in: query
+              name: oid
+              required: true
+              type: integer
+            - description: Object TypeID (cameras only)
+              enum:
+              - 2
+              in: query
+              name: ot
+              required: true
+              type: integer
+            - description: Filename of the recording (from files-window or getEvents)
+              in: query
+              name: fn
+              required: true
+              type: string
+            - description: How many frames, at most 16. Default 9
+              in: query
+              name: n
+              required: false
+              type: integer
+            - description: Width of each frame in pixels. Default 360
+              in: query
+              name: width
+              required: false
+              type: integer
+            produces:
+                - application/json
+            responses:
+                "200":
+                    description: 'Returns {"fn","duration","selection","frames":[{"offset","motion","jpeg"}]}. The frames are picked around the moments with the most motion where the recording has that information; selection says how they were picked (motion, alerts, uniform or none). offset is seconds into the recording, motion is 0 to 100 and jpeg is base64 text.'
+            tags:
+            - Query
+    /q/recordingsheet:
+        get:
+            summary: One picture with frames sampled across a recording laid out in a grid, each captioned with its time
+            operationId: /q/recordingsheet
+            parameters:
+            - description: Object ID of the camera
+              in: query
+              name: oid
+              required: true
+              type: integer
+            - description: Object TypeID (cameras only)
+              enum:
+              - 2
+              in: query
+              name: ot
+              required: true
+              type: integer
+            - description: Filename of the recording (from files-window or getEvents)
+              in: query
+              name: fn
+              required: true
+              type: string
+            - description: How many frames, at most 16. Default 9
+              in: query
+              name: n
+              required: false
+              type: integer
+            - description: Width each frame is sampled at, in pixels. Default 360
+              in: query
+              name: width
+              required: false
+              type: integer
+            - description: Width of the whole picture in pixels, 256 to 2048. Default 1024
+              in: query
+              name: sheetwidth
+              required: false
+              type: integer
+            - description: JPEG quality, 30 to 95. Default 80
+              in: query
+              name: quality
+              required: false
+              type: integer
+            produces:
+                - application/json
+            responses:
+                "200":
+                    description: 'Returns {"fn","duration","selection","frames":[{"offset","motion"}],"sheet"}. sheet is the JPEG as base64 text. Captions use the server''s local time.'
+            tags:
+            - Query
+    /q/eventsheet:
+        post:
+            summary: One picture with a frame from each of up to 16 recordings laid out in a grid, with your own captions
+            operationId: /q/eventsheet
+            consumes:
+                - application/json
+            parameters:
+            - in: body
+              name: body
+              required: true
+              schema:
+                  type: object
+                  required:
+                  - tiles
+                  properties:
+                      tiles:
+                          type: array
+                          description: 'The recordings to show, at most 16, e.g. [{"ot":2,"oid":1,"fn":"1_2026-11-30_08-41-09_977.mkv","caption":"08:41 Front door"}]'
+                          items:
+                              type: object
+                      width:
+                          type: integer
+                          description: Width of the whole picture in pixels, 256 to 2048. Default 1024
+                      tilewidth:
+                          type: integer
+                          description: Width each frame is sampled at, in pixels, 96 to 1024. Default 320
+                      quality:
+                          type: integer
+                          description: JPEG quality, 30 to 95. Default 80
+            produces:
+                - application/json
+            responses:
+                "200":
+                    description: 'Returns {"sheet","tiles":[{"fn","ok"}]}. sheet is the JPEG as base64 text. Each recording is shown by its frame with the most motion, or by its thumbnail when no frame can be read. ok says whether a picture was put in that tile; a recording that cannot be found gets a placeholder picture and still reports ok as true.'
+            tags:
+            - Query
+    /q/timelinesheet:
+        get:
+            summary: One picture with frames taken at even intervals across a period of a camera's recordings
+            operationId: /q/timelinesheet
+            parameters:
+            - description: Object ID of the camera
+              in: query
+              name: oid
+              required: true
+              type: integer
+            - description: Object TypeID (cameras only)
+              enum:
+              - 2
+              in: query
+              name: ot
+              required: true
+              type: integer
+            - description: Start of the period (UTC epoch milliseconds). Default is 24 hours before toMs
+              in: query
+              name: fromMs
+              required: false
+              type: integer
+            - description: End of the period (UTC epoch milliseconds). Default is now
+              in: query
+              name: toMs
+              required: false
+              type: integer
+            - description: How many frames, 1 to 16. Default 12
+              in: query
+              name: n
+              required: false
+              type: integer
+            - description: Width each frame is sampled at, in pixels, 96 to 1024. Default 320
+              in: query
+              name: width
+              required: false
+              type: integer
+            - description: Width of the whole picture in pixels, 256 to 2048. Default 1024
+              in: query
+              name: sheetwidth
+              required: false
+              type: integer
+            - description: JPEG quality, 30 to 95. Default 80
+              in: query
+              name: quality
+              required: false
+              type: integer
+            produces:
+                - application/json
+            responses:
+                "200":
+                    description: 'Returns {"from","to","sheet","tiles":[{"time","fn","ok"}]}. sheet is the JPEG as base64 text. Each frame comes from whichever recording covers that moment; a moment with no recording near it gets a dark tile and fn is null. The period is at most 31 days. v8.0.4.0+'
+            tags:
+            - Query
+    /q/files-histogram:
+        post:
+            summary: How many recordings there are on each day
+            operationId: /q/files-histogram
+            consumes:
+                - application/json
+            parameters:
+            - in: body
+              name: body
+              required: true
+              schema:
+                  type: object
+                  required:
+                  - objects
+                  properties:
+                      objects:
+                          type: array
+                          description: 'The devices to count recordings for, e.g. [{"ot":2,"oid":1}]'
+                          items:
+                              type: object
+                      filter:
+                          type: object
+                          description: Optional. The same filter object as files-window
+                      dayOffsetMin:
+                          type: integer
+                          description: Where a day starts, as minutes east of UTC (60 for UTC+1). Default 0
+                      perDevice:
+                          type: boolean
+                          description: Give the counts for each device separately
+            produces:
+                - application/json
+            responses:
+                "200":
+                    description: 'Returns {"off","days":[[day,count],...]}, or with perDevice {"off","devices":[{"oid","ot","days":[[day,count],...]}]}. off is the dayOffsetMin sent. day is a day number: its start as UTC epoch milliseconds is ((day * 1440 - off) - 1035593280) * 60000.'
+            tags:
+            - Query
+    /q/timeline-spans:
+        post:
+            summary: The stretches of time that have recordings, for drawing a timeline
+            operationId: /q/timeline-spans
+            consumes:
+                - application/json
+            parameters:
+            - in: body
+              name: body
+              required: true
+              schema:
+                  type: object
+                  required:
+                  - objects
+                  - startMs
+                  - endMs
+                  properties:
+                      objects:
+                          type: array
+                          description: 'The devices to look at, e.g. [{"ot":2,"oid":1}]'
+                          items:
+                              type: object
+                      startMs:
+                          type: integer
+                          description: Start of the period (UTC epoch milliseconds)
+                      endMs:
+                          type: integer
+                          description: End of the period (UTC epoch milliseconds). The period is at most 96 days; a longer one is cut short at the start
+                      filter:
+                          type: object
+                          description: Optional. The same filter object as files-window
+                      includeTimelapse:
+                          type: boolean
+                          description: Include timelapse recordings
+                      perDevice:
+                          type: boolean
+                          description: Give the spans for each device separately
+            produces:
+                - application/json
+            responses:
+                "200":
+                    description: 'Returns {"startMs","endMs","rec":[[start,end,covered],...],"alert":[...]}: recordings without an alert in rec and those with one in alert. Recordings close together are joined into one span; start and end are UTC epoch milliseconds and covered is how many milliseconds of the span really are recorded. With perDevice it returns {"startMs","endMs","devices":[{"oid","ot","n","rec","alert","tl"}]}, where n is the number of recordings, tl holds timelapse recordings and each span is [start, end, recordings, covered, average motion 0 to 100].'
+            tags:
+            - Query
     /streamFile.cgi:
         get:
             summary: Stream the file to the caller
@@ -5008,6 +5429,109 @@ paths:
                 "200":
                     description: Return a grid of cameras in mjpeg form
             tags: 
+            - Media
+    /raw.mjpg:
+        get:
+            summary: Returns live video of a single camera as an MJPEG stream
+            operationId: raw.mjpg
+            parameters:
+            - description: Object ID
+              in: query
+              name: oid
+              required: true
+              type: integer
+            - description: Size (1280x720)
+              in: query
+              name: size
+              required: false
+              type: string
+            - description: Maintain Aspect Ratio
+              in: query
+              name: maintainAR
+              required: false
+              type: boolean
+            - description: Background Color - RGB format (255,0,0)
+              in: query
+              name: backColor
+              required: false
+              type: string
+            - description: Frames per second. Default is the MJPEG frame rate in Server Settings. Not applied to cameras set up with separate live and record streams
+              in: query
+              name: fps
+              required: false
+              type: integer
+            - description: Add force=1 to use the size asked for even when it is over the server's maximum MJPEG size
+              in: query
+              name: force
+              required: false
+              type: string
+            produces:
+                - image/jpeg
+            responses:
+                "200":
+                    description: Returns the camera in mjpeg form. Unlike video.mjpg it takes one camera only, by oid, and has no grid, cycle or view options.
+            tags:
+            - Media
+    /history.mjpg:
+        get:
+            summary: Plays back a camera's recordings from a point in time as an MJPEG stream
+            operationId: history.mjpg
+            parameters:
+            - description: Object ID
+              in: query
+              name: oid
+              required: true
+              type: integer
+            - description: The time to start from, as .NET ticks (UTC) - the same unit as a recording's c value
+              in: query
+              name: ticks
+              required: true
+              type: integer
+            - description: Stop after this many seconds. Leave out to keep playing
+              in: query
+              name: dur
+              required: false
+              type: integer
+            - description: Size (640x480)
+              in: query
+              name: size
+              required: false
+              type: string
+            - description: Maintain Aspect Ratio
+              in: query
+              name: maintainAR
+              required: false
+              type: boolean
+            - description: Add force=1 to use the size asked for even when it is over the server's maximum MJPEG size
+              in: query
+              name: force
+              required: false
+              type: string
+            produces:
+                - image/jpeg
+            responses:
+                "200":
+                    description: Returns the camera's recorded video in mjpeg form
+            tags:
+            - Media
+    /talk.cgi:
+        post:
+            summary: Plays audio you send through the sound output of the computer Agent is running on
+            operationId: talk.cgi
+            consumes:
+                - application/octet-stream
+            parameters:
+            - in: body
+              name: body
+              description: Raw PCM audio - 8000 Hz, 16 bit, mono - sent as the request body for as long as you want to talk
+              required: true
+              schema:
+                  type: string
+                  format: binary
+            responses:
+                "200":
+                    description: The audio plays as it arrives and stops when the request ends
+            tags:
             - Media
     /video.mp4:
         get:
