@@ -6,7 +6,7 @@
 
 ---
 
-This repository contains the REST API reference for Agent DVR. The API allows you to control Agent DVR programmatically — manage cameras and microphones, trigger recordings, arm and disarm, retrieve snapshots and video clips, subscribe to events, and integrate with third-party systems.
+This repository contains the HTTP API reference for Agent DVR. The API allows you to control Agent DVR programmatically — manage cameras and microphones, trigger recordings, arm and disarm, retrieve snapshots and video clips, read the alert log, and integrate with third-party systems.
 
 **[→ View the full API reference](https://ispysoftware.github.io/Agent_API/)**
 
@@ -17,23 +17,53 @@ By default Agent DVR runs at:
 http://localhost:8090
 ```
 
-All API endpoints are relative to this base. When accessing Agent DVR remotely via the built-in relay, the base URL is provided in the web portal.
+All API endpoints are relative to this base. Change the host and port to suit your server.
+
+## Calling the API
+
+Every call is a plain HTTP request, nearly all of them `GET` with query string parameters:
+
+| Path | What it is |
+|---|---|
+| `/command/<name>` | Commands: do something now, change a setting, or read status |
+| `/q/<name>` | Queries and the newer JSON calls. A few take a JSON body with `POST` |
+| `/<name>.jpg`, `.mjpg`, `.mp4`, `.cgi` ... | Media: images, live and recorded video, audio |
+
+Most calls act on a device, named by `ot` (object type: `1` = microphone, `2` = camera) and `oid` (the number in front of the device's name when you edit it in the web UI).
+
+```
+curl "http://localhost:8090/command/record?ot=2&oid=1"
+{"status":"ok"}
+```
+
+Commands answer in JSON with HTTP status 200, also when they fail: `{"status":"ok"}`, or `{"error":"Device not found"}`.
 
 ## Authentication
 
-API requests require a valid session token. Obtain one by posting credentials to `/account/login`. Pass the token in subsequent requests via the `session` query parameter or `Authorization` header.
+By default, calls from the local network need no credentials. Switch on **Protect API** in Server Settings to require them; calls from outside the local network always need them. Credentials are a user account on the server, sent with HTTP Basic authentication:
+
+```
+curl -u admin:password "http://localhost:8090/command/getStatus"
+```
 
 ## Key endpoints
 
 | Endpoint | Description |
 |---|---|
-| `GET /command` | Send a command to a camera or microphone |
-| `GET /cameras` | List all cameras |
-| `GET /microphones` | List all microphones |
-| `GET /grab` | Get a snapshot from a camera |
-| `POST /account/login` | Authenticate and obtain a session token |
+| `GET /command/getStatus` | Server status: armed, version, device counts |
+| `GET /command/getObjects` | List every camera and microphone with its id and state |
+| `GET /command/arm`, `/command/disarm` | Arm or disarm the system |
+| `GET /command/switchOn?ot=2&oid=1` | Switch a device on (`switchOff` for off) |
+| `GET /command/record?ot=2&oid=1` | Start recording (`recordStop` to stop) |
+| `GET /command/alert?ot=2&oid=1` | Raise an alert on a device |
+| `GET /grab.jpg?oid=1` | Live image from a camera |
+| `GET /video.mjpg?oids=1,2` | Live video as an MJPEG stream |
+| `POST /q/files-window` | List recordings, a page at a time |
+| `GET /q/getalerts` | The alert log |
 
-Full endpoint reference with parameters and response schemas: [ispysoftware.github.io/Agent_API](https://ispysoftware.github.io/Agent_API/)
+The reference groups the calls by what they do: server, arming and profiles, devices, schedule, recording, detection and alerts, AI, actions and tasks, PTZ, talk, live video and audio, recordings and photos, the alert log, FTP and cloud uploads, RTMP streaming, assistant rules and analytics.
+
+Full endpoint reference with parameters, examples and response schemas: [ispysoftware.github.io/Agent_API](https://ispysoftware.github.io/Agent_API/)
 
 ## SDKs and integrations
 
