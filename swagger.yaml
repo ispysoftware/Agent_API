@@ -5,7 +5,7 @@ info:
     \ AgentDVR at [https://www.ispyconnect.com](https://www.ispyconnect.com)\
     \ This interface uses the default API endpoint of http://localhost:8090. You will need Agent DVR installed and running to use it. Many of the commands below take an Object ID and an Object Type ID. The Object ID is displayed in Agent's UI when you edit the device at the top left. For example if it says 1: Home Cam then your Object ID is 1. The Object Type ID is 1 for Microphones and 2 for cameras. You can also provide a group parameter instead of object id and type id - this will then apply the command to all devices that are in that group (on the General tab when you edit the device). Some commands can be called with neither id or group and will then apply to every device on the system."
   title: 'Agent DVR'
-  version: "8.3.0.0"
+  version: "8.3.7.0"
   termsOfService: "https://www.ispyconnect.com/terms.aspx"
   license:
     name: "Apache 2.0"
@@ -27,18 +27,106 @@ definitions:
                 type: string
             time:
                 type: string
+                description: When the alert was raised, as .NET ticks (UTC)
+            utc:
+                type: string
+                description: The same time as ISO 8601 UTC, e.g. 2026-11-30T05:40:20Z
             id:
                 type: string
             read:
                 type: boolean
             tags:
                 type: string
+            desc:
+                type: string
+            ai:
+                type: array
+                description: The detections of an alert raised by AI recognition; null for any other alert
+                items:
+                    type: object
     AlertsResponse:
         properties:
             alerts:
                 items:
                     $ref: '#/definitions/Alert'
                 type: array
+    FilesWindowRequest:
+        type: object
+        required:
+        - objects
+        properties:
+            objects:
+                type: array
+                description: 'The devices to list recordings for, e.g. [{"ot":2,"oid":1}]'
+                items:
+                    type: object
+                    properties:
+                        ot:
+                            type: integer
+                            description: Object TypeID (1 = microphone, 2 = camera)
+                        oid:
+                            type: integer
+                            description: Object ID
+            offset:
+                type: integer
+                description: How many recordings to skip from the start of the list. Default 0
+            limit:
+                type: integer
+                description: How many recordings to return, at most 500. 0 (the default) returns only the total
+            winFromMs:
+                type: integer
+                description: Only recordings that started at or after this time (UTC epoch milliseconds)
+            winToMs:
+                type: integer
+                description: Only recordings that started before this time (UTC epoch milliseconds)
+            asc:
+                type: boolean
+                description: Oldest first. The default is newest first
+            filter:
+                type: object
+                description: Optional. Each condition given has to match
+                properties:
+                    alert:
+                        type: boolean
+                        description: Only recordings that contain an alert
+                    alertai:
+                        type: boolean
+                        description: Only recordings that contain an AI alert
+                    unwatched:
+                        type: boolean
+                        description: Only recordings that have not been watched
+                    locked:
+                        type: boolean
+                        description: Only locked recordings
+                    archived:
+                        type: boolean
+                        description: Only archived recordings
+                    timelapse:
+                        type: boolean
+                        description: Only timelapse recordings
+                    taglist:
+                        type: array
+                        description: 'Only recordings with one of these tags, e.g. ["person","car"]. A device''s name counts as a tag on its recordings'
+                        items:
+                            type: string
+                    tagsand:
+                        type: boolean
+                        description: Recordings need every tag in taglist, not just one
+                    tagsinvert:
+                        type: boolean
+                        description: Recordings that do not match taglist
+    FilesWindowResponse:
+        properties:
+            total:
+                type: integer
+                description: How many recordings match, whatever offset and limit are
+            offset:
+                type: integer
+            items:
+                type: array
+                description: 'One object per recording: ot, oid, c (start time as .NET ticks, UTC), d (duration in seconds), fn (file name, as used by getGraph and streamFile.cgi), sb (size in bytes), tg (tags), ma (peak motion level), and 1/0 flags tl (timelapse), w (watched), ca (contains an alert), ai (contains an AI alert), l (locked), ar (archived)'
+                items:
+                    type: object
     Event:
         properties:
             Ago:
@@ -280,7 +368,46 @@ paths:
                     description: Returns collection of the current alerts
                     schema:
                         $ref: '#/definitions/AlertsResponse'
-            tags: 
+            tags:
+            - Alerts
+    /q/getalerts:
+        get:
+            summary: Returns the alert log, optionally limited to a time window, a search and a number of alerts
+            operationId: /q/getalerts
+            parameters:
+            - description: Only alerts raised at or after this time (UTC epoch milliseconds)
+              in: query
+              name: fromMs
+              required: false
+              type: integer
+            - description: Only alerts raised before this time (UTC epoch milliseconds)
+              in: query
+              name: toMs
+              required: false
+              type: integer
+            - description: The most alerts to return. Leave out for all of them
+              in: query
+              name: limit
+              required: false
+              type: integer
+            - description: Only alerts that contain every word given, looked for in the date, device name, reason, message, description and tags
+              in: query
+              name: searchtext
+              required: false
+              type: string
+            - description: Newest first (the default). Pass false for oldest first
+              in: query
+              name: desc
+              required: false
+              type: boolean
+            produces:
+                - application/json
+            responses:
+                "200":
+                    description: 'Returns {"alerts":[...]}. The log keeps at most the Max Alerts number in Server Settings (default 100), so older alerts are not returned however wide the window is. Call it on /q/, not /command/.'
+                    schema:
+                        $ref: '#/definitions/AlertsResponse'
+            tags:
             - Alerts
     /audio.mp3:
         get:
@@ -4706,7 +4833,71 @@ paths:
             responses:
                 "200":
                   description: Return json array
-            tags: 
+            tags:
+            - Query
+    /q/files-window:
+        post:
+            summary: A page of recordings for one or more devices, newest first, with the total number that match
+            operationId: /q/files-window
+            consumes:
+                - application/json
+            parameters:
+            - in: body
+              name: body
+              required: true
+              schema:
+                  $ref: '#/definitions/FilesWindowRequest'
+            produces:
+                - application/json
+            responses:
+                "200":
+                    description: 'Returns {"total","offset","items":[...]}, or {"error":"Invalid request"} when the body has no objects. Page through the list by raising offset. Call it on /q/, not /command/. v7.7.7.0+'
+                    schema:
+                        $ref: '#/definitions/FilesWindowResponse'
+            tags:
+            - Query
+    /q/activitysummary:
+        get:
+            summary: How many recordings and alerts each device had per hour or day, and what was detected
+            operationId: /q/activitysummary
+            parameters:
+            - description: Object ID. Leave out oid and ot for every camera and microphone
+              in: query
+              name: oid
+              required: false
+              type: integer
+            - description: Object TypeID
+              enum:
+              - 1
+              - 2
+              in: query
+              name: ot
+              required: false
+              type: integer
+            - description: Start of the period (UTC epoch milliseconds). Default is 24 hours before toMs
+              in: query
+              name: fromMs
+              required: false
+              type: integer
+            - description: End of the period (UTC epoch milliseconds). Default is now
+              in: query
+              name: toMs
+              required: false
+              type: integer
+            - description: Count per hour or per day. Default is hour for a period of up to 3 days, otherwise day
+              enum:
+              - hour
+              - day
+              in: query
+              name: bucket
+              required: false
+              type: string
+            produces:
+                - application/json
+            responses:
+                "200":
+                    description: 'Returns {"from","to","bucket","devices":[{"ot","oid","name","recordings","alert_recordings","ai_recordings","recorded_seconds","triggers":{reason:n},"labels":{label:n},"alerts","alert_reasons":{reason:n},"alert_labels":{label:n},"buckets":[{"start","recordings","alerts"}]}],"totals":{"recordings","alerts","busiest":{"start","recordings","alerts"}}}. triggers counts why recordings started (detected, manual...) and labels what was detected (person, car...), the 20 most common of each. Times in the reply are ISO 8601 in the server''s local time. The period is at most 31 days. Hours or days with nothing in them are left out; a device with no activity is listed with zero counts. Call it on /q/, not /command/. v8.0.4.0+'
+            tags:
             - Query
     /streamFile.cgi:
         get:
