@@ -5273,7 +5273,7 @@ paths:
                 - application/json
             responses:
                 "200":
-                    description: 'Returns {"off","days":[[day,count],...]}, or with perDevice {"off","devices":[{"oid","ot","days":[[day,count],...]}]}. off is the dayOffsetMin sent. day is a day number: its start as UTC epoch milliseconds is ((day * 1440 - off) - 1035593280) * 60000.'
+                    description: 'Returns {"off","days":[[day,count],...]}, or with perDevice {"off","devices":[{"oid","ot","days":[[day,count,timelapse],...]}]}, where timelapse is how many of the count for that day are timelapse recordings (v8.3.7.0+; earlier versions give [day,count]). off is the dayOffsetMin sent. day is a day number: its start as UTC epoch milliseconds is ((day * 1440 - off) - 1035593280) * 60000.'
             tags:
             - Query
     /q/timeline-spans:
